@@ -2,96 +2,118 @@
 from PIL import Image
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.widgets import Slider
 
+from entropy import (
+    low_entropy_strength,
+    high_entropy,
+    calculate_entropy
+)
 
-'''
-from entropy import high_entropy, calculate_entropy
+# -----------------------------
+# 1. Load the original image
+# -----------------------------
 
-# Load the original image
 image = Image.open("images/Mona_Lisa.jpg").convert("RGB")
-
-# Resize for faster processing
 image.thumbnail((600, 800))
 
-# Convert to NumPy array
 pixels = np.array(image)
 
-# Generate images with different noise levels
-high_25 = high_entropy(pixels, 0.25)
-high_50 = high_entropy(pixels, 0.50)
-high_75 = high_entropy(pixels, 0.75)
-high_100 = high_entropy(pixels, 1.00)
+# -----------------------------
+# 2. Set up the display
+# -----------------------------
 
-# Store images and their labels
-images = [pixels, high_25, high_50, high_75, high_100]
+fig, ax = plt.subplots(figsize=(7, 9))
 
-titles = [
-    "Original",
-    "25% Noise",
-    "50% Noise",
-    "75% Noise",
-    "100% Noise"
-]
+# Reserve space underneath for the slider
+plt.subplots_adjust(bottom=0.18)
 
-# Calculate entropy for each image
-entropies = []
+# Display the original image
+image_display = ax.imshow(pixels)
+ax.axis("off")
 
-for img in images:
-    entropies.append(calculate_entropy(img))
+# Calculate the original entropy
+original_entropy = calculate_entropy(pixels)
 
-# Print results
-print("High-Entropy Image Results")
-print("--------------------------")
+title = ax.set_title(
+    f"Original Image\nEntropy: {original_entropy:.3f} bits/channel"
+)
 
-for title, entropy in zip(titles, entropies):
-    print(f"{title}: {entropy:.3f} bits/channel")
+# -----------------------------
+# 3. Create the slider
+# -----------------------------
 
-# Display all images side by side
-fig, axes = plt.subplots(1, 5, figsize=(16, 7))
+slider_axes = fig.add_axes((0.15, 0.08, 0.70, 0.03))
 
-for ax, img, title, entropy in zip(axes, images, titles, entropies):
-    ax.imshow(img)
-    ax.set_title(f"{title}\nEntropy: {entropy:.3f} bits")
-    ax.axis("off")
+entropy_slider = Slider(
+    ax=slider_axes,
+    label="Transformation",
+    valmin=-100,
+    valmax=100,
+    valinit=0,
+    valstep=1
+)
 
-plt.tight_layout()
-plt.show()
+# -----------------------------
+# 4. Update the image
+# -----------------------------
 
-'''
-# Import our custom entropy function
-from entropy import low_entropy
+def update(value):
+    """
+    Called whenever the slider changes.
+    """
 
-# Load the original image
-image = Image.open("images/Mona_Lisa.jpg").convert("RGB")
+    # Read the current slider value
+    slider_value = entropy_slider.val
 
-# Resize for faster processing
-image.thumbnail((600, 800))
+    if slider_value < 0:
 
-# Convert to NumPy array
-pixels = np.array(image)
+        # Convert -100 to -1.0, -50 to -0.5, etc.
+        strength = abs(slider_value) / 100
 
-# Generate versions with fewer available colors
-low_16 = low_entropy(pixels, 16)
-low_4 = low_entropy(pixels, 4)
-low_2 = low_entropy(pixels, 2)
+        # Apply low-entropy transformation
+        modified_pixels = low_entropy_strength(pixels, strength)
 
-# Create a figure containing four images
-fig, axes = plt.subplots(1, 4, figsize=(14, 7))
+        transformation = "Low Entropy"
 
-# Store images and titles for easier plotting
-images = [pixels, low_16, low_4, low_2]
-titles = [
-    "Original",
-    "16 Levels",
-    "4 Levels",
-    "2 Levels"
-]
+    elif slider_value > 0:
 
-# Display all four images
-for ax, img, title in zip(axes, images, titles):
-    ax.imshow(img)
-    ax.set_title(title)
-    ax.axis("off")
+        # Convert +50 to 0.5, +100 to 1.0, etc.
+        noise_level = slider_value / 100
 
-plt.tight_layout()
+        # Apply high-entropy transformation
+        modified_pixels = high_entropy(
+            pixels,
+            noise_level,
+            seed=42
+        )
+
+        transformation = "High Entropy"
+
+    else:
+
+        modified_pixels = pixels
+        transformation = "Original Image"
+
+    # Calculate entropy of the modified image
+    entropy = calculate_entropy(modified_pixels)
+
+    # Update the displayed image
+    image_display.set_data(modified_pixels)
+
+    # Update the title
+    title.set_text(
+        f"{transformation}\nEntropy: {entropy:.3f} bits/channel"
+    )
+
+    # Redraw the figure
+    fig.canvas.draw_idle()
+
+# Connect the slider to the update function
+entropy_slider.on_changed(update)
+
+# -----------------------------
+# 5. Display the program
+# -----------------------------
+
 plt.show()

@@ -4,99 +4,138 @@ import numpy as np
 
 def low_entropy(pixels, levels):
     """
-    Reduce the number of possible colors in an image.
+    Reduce the number of possible RGB intensities.
 
-    pixels: NumPy array containing RGB values
-    levels: Number of allowed intensity levels per channel
+    levels: Number of allowed values per color channel.
     """
 
-    # Convert pixel values to floating point numbers
+    if not 2 <= levels <= 256:
+        raise ValueError("levels must be between 2 and 256")
+
+    # Convert pixel values to floating point
     pixels_float = pixels.astype(float)
 
-    # Scale the original 0-255 values into a smaller range
+    # Map pixel values to a reduced range
     scaled = pixels_float / 255 * (levels - 1)
 
-    # Round to the nearest allowed intensity level
+    # Round to nearest allowed intensity
     quantized = np.round(scaled)
 
-    # Scale the reduced values back to 0-255
+    # Convert back to the original 0-255 range
     result = quantized / (levels - 1) * 255
 
-    # Convert back to unsigned 8-bit integers
     return result.astype(np.uint8)
 
 
-def calculate_entropy(pixels):
+
+def low_entropy_strength(pixels, strength):
     """
-    Calculate the average Shannon entropy of the RGB channels.
+    Gradually remove image detail through spatial averaging.
 
-    Returns:
-        Average entropy in bits per channel (0 to 8).
+    strength: 0.0 = original image
+              1.0 = completely uniform image
     """
 
-    channel_entropies = []
+    if not 0 <= strength <= 1:
+        raise ValueError("strength must be between 0 and 1")
 
-    # Calculate entropy separately for Red, Green, and Blue
-    for channel in range(3):
+    if strength == 0:
+        return pixels.copy()
 
-        # Extract all pixel values for this channel
-        values = pixels[:, :, channel]
+    height, width, channels = pixels.shape
 
-        # Count occurrences of each possible value (0-255)
-        counts = np.bincount(values.flatten(), minlength=256)
+    # Determine the size of each averaging block
+    # Block size grows nonlinearly with strength
+    max_block = max(height, width)
 
-        # Convert counts into probabilities
-        probabilities = counts / counts.sum()
+    block_size = max(1, round(1 + strength**3 * max_block))
 
-        # Remove zero probabilities to avoid log2(0)
-        probabilities = probabilities[probabilities > 0]
+    # A block size of 1 produces the original image
+    # Avoid processing every pixel individually
+    if block_size == 1:
+        return pixels.copy()
 
-        # Apply Shannon's entropy formula
-        entropy = -np.sum(probabilities * np.log2(probabilities))
+    # Create an empty result array
+    result = np.empty_like(pixels)
 
-        channel_entropies.append(entropy)
+    # Move through the image one block at a time
+    for y in range(0, height, block_size):
+        for x in range(0, width, block_size):
 
-    # Return average entropy across the three color channels
-    return np.mean(channel_entropies)
+            # Select a rectangular region of pixels
+            block = pixels[
+                y:min(y + block_size, height),
+                x:min(x + block_size, width)
+            ]
+
+            # Calculate the average RGB color of the block
+            average_color = block.mean(axis=(0, 1)).astype(np.uint8)
+
+            # Set every pixel in this block to the average
+            result[
+                y:min(y + block_size, height),
+                x:min(x + block_size, width)
+            ] = average_color
+
+    return result
 
 
 def high_entropy(pixels, noise_level, seed=42):
     """
-    Replace a percentage of the original pixels with random RGB values.
+    Replace a percentage of pixels with random RGB values.
 
-    pixels: NumPy array containing the original image
-    noise_level: Probability of replacing each pixel (0.0 to 1.0)
-    seed: Controls random number generation for reproducibility
-
-    Returns:
-        A new image containing random pixel noise
+    noise_level: 0.0 to 1.0
     """
 
-    # Make sure the noise level is between 0 and 1
     if not 0 <= noise_level <= 1:
         raise ValueError("noise_level must be between 0 and 1")
 
-    # Create a reproducible random number generator
     rng = np.random.default_rng(seed)
 
-    # Create a copy so the original image is not modified
     result = pixels.copy()
 
-    # Get image dimensions
     height, width, channels = pixels.shape
 
-    # Create random RGB values for every pixel
+    # Generate random RGB pixels
     random_pixels = rng.integers(
-        0, 256,
+        0,
+        256,
         size=(height, width, channels),
         dtype=np.uint8
     )
 
-    # Randomly choose which pixels to replace
-    # True means the pixel will be replaced with noise
+    # Decide which pixels to replace
     noise_mask = rng.random((height, width)) < noise_level
 
-    # Replace selected pixels with random RGB values
     result[noise_mask] = random_pixels[noise_mask]
 
     return result
+
+
+def calculate_entropy(pixels):
+    """
+    Calculate the average Shannon entropy of RGB channels.
+    """
+
+    channel_entropies = []
+
+    for channel in range(3):
+
+        # Extract values from a single color channel
+        values = pixels[:, :, channel]
+
+        # Count occurrences of each intensity
+        counts = np.bincount(values.flatten(), minlength=256)
+
+        # Calculate probabilities
+        probabilities = counts / counts.sum()
+
+        # Remove zero probabilities
+        probabilities = probabilities[probabilities > 0]
+
+        # Shannon entropy formula
+        entropy = -np.sum(probabilities * np.log2(probabilities))
+
+        channel_entropies.append(entropy)
+
+    return float(np.mean(channel_entropies))
