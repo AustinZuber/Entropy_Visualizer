@@ -1,5 +1,6 @@
 
 import numpy as np
+from PIL import Image, ImageFilter
 
 
 # ----------------------------------
@@ -48,12 +49,17 @@ def neighbor_average(pixels):
 # 2. Low entropy: Neighbor averaging
 # ----------------------------------
 
+
+# ----------------------------------
+# 2. Low entropy: Block averaging (Version 1)
+# ----------------------------------
+
 def low_entropy(pixels, strength):
     """
-    Make pixels more similar to their neighbors.
+    Gradually remove image detail through spatial averaging.
 
     strength: 0.0 = original image
-              1.0 = maximum smoothing
+              1.0 = completely uniform image
     """
 
     if not 0 <= strength <= 1:
@@ -62,43 +68,64 @@ def low_entropy(pixels, strength):
     if strength == 0:
         return pixels.copy()
 
-    # Use the original image as the starting point
-    result = pixels.astype(float)
+    height, width, channels = pixels.shape
 
-    # Number of smoothing iterations
-    iterations = round(strength * 100)
+    # Determine the size of each averaging block
+    # Block size grows nonlinearly with strength
+    max_block = max(height, width)
 
-    # Move each pixel toward its neighboring average
-    for i in range(iterations):
+    block_size = max(1, round(1 + strength**3 * max_block))
 
-        average = neighbor_average(result)
+    # A block size of 1 produces the original image
+    # Avoid processing every pixel individually
+    if block_size == 1:
+        return pixels.copy()
 
-        # Gradually blend the pixel with its neighbors
-        result = 0.5 * result + 0.5 * average
+    # Create an empty result array
+    result = np.empty_like(pixels)
 
-    return np.clip(result, 0, 255).astype(np.uint8)
+    # Move through the image one block at a time
+    for y in range(0, height, block_size):
+        for x in range(0, width, block_size):
+
+            # Select a rectangular region of pixels
+            block = pixels[
+                y:min(y + block_size, height),
+                x:min(x + block_size, width)
+            ]
+
+            # Calculate the average RGB color of the block
+            average_color = block.mean(axis=(0, 1)).astype(np.uint8)
+
+            # Set every pixel in this block to the average
+            result[
+                y:min(y + block_size, height),
+                x:min(x + block_size, width)
+            ] = average_color
+
+    return result
 
 
 # ----------------------------------
-# 3. High entropy: Repulsion + randomness
+# 3. High entropy: Displacement + randomness
 # ----------------------------------
 
-def high_entropy(pixels, strength, repulsion=0.5,
+def high_entropy(pixels, strength, displacement=0.5,
                  randomness=0.5, seed=42):
     """
-    Push pixels away from their neighboring colors
-    while introducing random RGB variation.
+    Displace pixels from their original positions
+    and introduce random RGB variation.
 
     strength: Overall transformation (0.0 to 1.0)
-    repulsion: Neighbor repulsion strength (0.0 to 1.0)
+    displacement: Spatial displacement (0.0 to 1.0)
     randomness: Random color variation (0.0 to 1.0)
     """
 
     if not 0 <= strength <= 1:
         raise ValueError("strength must be between 0 and 1")
 
-    if not 0 <= repulsion <= 1:
-        raise ValueError("repulsion must be between 0 and 1")
+    if not 0 <= displacement <= 1:
+        raise ValueError("displacement must be between 0 and 1")
 
     if not 0 <= randomness <= 1:
         raise ValueError("randomness must be between 0 and 1")
@@ -108,33 +135,50 @@ def high_entropy(pixels, strength, repulsion=0.5,
 
     rng = np.random.default_rng(seed)
 
-    # Convert RGB values to float
-    original = pixels.astype(float)
+    height, width, channels = pixels.shape
 
-    # Find the neighboring RGB average
-    average = neighbor_average(original)
+    # ----------------------------------
+    # Random spatial displacement
+    # ----------------------------------
 
-    # Direction away from neighboring colors
-    difference = original - average
+    # Maximum displacement grows with image size
+    max_distance = max(height, width) * strength * displacement
 
-    # Increase differences between neighboring pixels
-    repulsion_effect = repulsion * difference * 5
+    # Generate random movement for each pixel
+    dx = rng.uniform(-1, 1, size=(height, width))
+    dy = rng.uniform(-1, 1, size=(height, width))
 
-    # Generate random RGB changes between -255 and 255
+    # Scale movement by the maximum distance
+    dx = np.rint(dx * max_distance).astype(int)
+    dy = np.rint(dy * max_distance).astype(int)
+
+    # Original pixel coordinates
+    y, x = np.indices((height, width))
+
+    # Calculate new sampling locations
+    source_x = np.clip(x + dx, 0, width - 1)
+    source_y = np.clip(y + dy, 0, height - 1)
+
+    # Sample colors from displaced locations
+    displaced = pixels[source_y, source_x].astype(float)
+
+    # ----------------------------------
+    # Random RGB variation
+    # ----------------------------------
+
+    # Generate random RGB changes
     noise = rng.uniform(
         -255,
         255,
-        size=original.shape
+        size=pixels.shape
     )
 
     randomness_effect = randomness * noise
 
-    # Combine both effects using the main entropy strength
-    result = original + strength * (
-        repulsion_effect + randomness_effect
-    )
+    # Combine displacement with randomness
+    result = displaced + strength * randomness_effect
 
-    # Keep RGB values within the valid range
+    # Keep RGB values between 0 and 255
     return np.clip(result, 0, 255).astype(np.uint8)
 
 
@@ -186,4 +230,3 @@ def calculate_local_difference(pixels):
     difference = np.abs(original - average)
 
     return float(np.mean(difference))
-

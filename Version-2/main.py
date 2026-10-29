@@ -65,17 +65,19 @@ entropy_slider = Slider(
     valstep=1
 )
 
-# Neighbor repulsion slider
-repulsion_axes = fig.add_axes((0.20, 0.11, 0.65, 0.025))
 
-repulsion_slider = Slider(
-    ax=repulsion_axes,
-    label="Repulsion",
+# Spatial displacement slider
+displacement_axes = fig.add_axes((0.20, 0.11, 0.65, 0.025))
+
+displacement_slider = Slider(
+    ax=displacement_axes,
+    label="Displacement",
     valmin=0,
     valmax=100,
     valinit=50,
     valstep=1
 )
+
 
 # Randomness slider
 randomness_axes = fig.add_axes((0.20, 0.05, 0.65, 0.025))
@@ -102,7 +104,7 @@ def update(value):
     # Read all three sliders
     slider_value = entropy_slider.val
 
-    repulsion = repulsion_slider.val / 100
+    displacement = displacement_slider.val / 100
     randomness = randomness_slider.val / 100
 
     if slider_value < 0:
@@ -119,18 +121,17 @@ def update(value):
 
     elif slider_value > 0:
 
-        # Convert +100 to a strength of 1.0
         strength = slider_value / 100
 
         modified_pixels = high_entropy(
             pixels,
             strength,
-            repulsion=repulsion,
+            displacement=displacement,
             randomness=randomness,
             seed=42
         )
 
-        transformation = "High Entropy - Repulsion + Randomness"
+        transformation = "High Entropy - Displacement + Randomness"
 
     else:
 
@@ -159,7 +160,7 @@ def update(value):
 
 # Connect all sliders to the update function
 entropy_slider.on_changed(update)
-repulsion_slider.on_changed(update)
+displacement_slider.on_changed(update)
 randomness_slider.on_changed(update)
 
 
