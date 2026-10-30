@@ -106,6 +106,7 @@ def low_entropy(pixels, strength):
     return result
 
 
+
 # ----------------------------------
 # 3. High entropy: Displacement + randomness
 # ----------------------------------
@@ -114,7 +115,7 @@ def high_entropy(pixels, strength, displacement=0.5,
                  randomness=0.5, seed=42):
     """
     Displace pixels from their original positions
-    and introduce random RGB variation.
+    and introduce stronger random RGB variation.
 
     strength: Overall transformation (0.0 to 1.0)
     displacement: Spatial displacement (0.0 to 1.0)
@@ -138,47 +139,42 @@ def high_entropy(pixels, strength, displacement=0.5,
     height, width, channels = pixels.shape
 
     # ----------------------------------
-    # Random spatial displacement
+    # 1. Random spatial displacement
     # ----------------------------------
 
-    # Maximum displacement grows with image size
     max_distance = max(height, width) * strength * displacement
 
-    # Generate random movement for each pixel
     dx = rng.uniform(-1, 1, size=(height, width))
     dy = rng.uniform(-1, 1, size=(height, width))
 
-    # Scale movement by the maximum distance
     dx = np.rint(dx * max_distance).astype(int)
     dy = np.rint(dy * max_distance).astype(int)
 
-    # Original pixel coordinates
     y, x = np.indices((height, width))
 
-    # Calculate new sampling locations
     source_x = np.clip(x + dx, 0, width - 1)
     source_y = np.clip(y + dy, 0, height - 1)
 
-    # Sample colors from displaced locations
     displaced = pixels[source_y, source_x].astype(float)
 
     # ----------------------------------
-    # Random RGB variation
+    # 2. Stronger random RGB variation
     # ----------------------------------
 
-    # Generate random RGB changes
     noise = rng.uniform(
         -255,
         255,
         size=pixels.shape
     )
 
-    randomness_effect = randomness * noise
+    # Increase random RGB changes by 50%
+    randomness_multiplier = 1.5
 
-    # Combine displacement with randomness
+    randomness_effect = randomness * noise * randomness_multiplier
+
+    # Combine displacement and randomness
     result = displaced + strength * randomness_effect
 
-    # Keep RGB values between 0 and 255
     return np.clip(result, 0, 255).astype(np.uint8)
 
 
