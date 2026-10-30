@@ -142,7 +142,7 @@ def high_entropy(pixels, strength, displacement=0.5,
     # 1. Random spatial displacement
     # ----------------------------------
 
-    max_distance = max(height, width) * strength * displacement
+    max_distance = max(height, width) * strength * (displacement ** 3)
 
     dx = rng.uniform(-1, 1, size=(height, width))
     dy = rng.uniform(-1, 1, size=(height, width))
